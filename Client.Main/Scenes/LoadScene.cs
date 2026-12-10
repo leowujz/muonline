@@ -75,7 +75,11 @@ namespace Client.Main.Scenes
         private CancellationTokenSource _loadingCts;
         private bool _isDisposed;
 
-        private readonly string _dataPathUrl = Constants.DataPathUrl;
+        /// <summary>
+        /// Data bundle source, resolved lazily so a host entered in <see cref="ServerConfigScene"/>
+        /// applies to the download that follows it.
+        /// </summary>
+        private static string DataPathUrl => Constants.DataPathUrl;
 
         // Speed calculation with sliding window
         private readonly ConcurrentQueue<(long Ticks, long Bytes)> _speedSamples = new();
@@ -274,13 +278,16 @@ namespace Client.Main.Scenes
 
         private async Task DownloadAndExtractAssetsAsync(string localZip, string extractPath, CancellationToken ct)
         {
+            // The address entered on the connection screen goes first: on a NAS / EasyTier deployment it
+            // is the only host that carries the same data the server expects. The public bundle stays as
+            // the last resort so a fresh install still works without a reachable server.
             string[] urls = {
-            //    _dataPathUrl,
+                DataPathUrl,
                 Constants.DefaultDataPathUrl
             };
             Exception lastError = null;
 
-            foreach (var url in urls.Where(u => !string.IsNullOrEmpty(u)))
+            foreach (var url in urls.Where(u => !string.IsNullOrEmpty(u)).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 try
                 {
@@ -340,7 +347,13 @@ namespace Client.Main.Scenes
             Type nextSceneType;
 
             if (OperatingSystem.IsAndroid())
-                nextSceneType = typeof(ServerConfigScene);
+            {
+                // Configuration is entered before this scene runs on Android; only fall back to it when
+                // the bundle never arrived, so the address can be corrected instead of logging in blind.
+                nextSceneType = CheckAssetsExist(Constants.DataPath)
+                    ? typeof(LoginScene)
+                    : typeof(ServerConfigScene);
+            }
             else
                 nextSceneType = Constants.ENTRY_SCENE == typeof(LoadScene)
                     ? typeof(LoginScene)
@@ -847,7 +860,7 @@ namespace Client.Main.Scenes
                 Directory.CreateDirectory(path);
         }
 
-        private static bool CheckAssetsExist(string dataPath)
+        internal static bool CheckAssetsExist(string dataPath)
         {
             try
             {
@@ -856,6 +869,9 @@ namespace Client.Main.Scenes
             }
             catch { return false; }
         }
+
+        /// <summary>True when an extracted data folder is already on disk, so no download is needed.</summary>
+        internal static bool HasLocalData => CheckAssetsExist(Constants.DataPath);
 
         private static void SafeDeleteFile(string path)
         {

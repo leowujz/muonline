@@ -1288,6 +1288,11 @@ namespace Client.Main.Scenes
         {
             UiThemeId currentTheme = UiThemeManager.CurrentId;
             bool classic = currentTheme == UiThemeId.Classic;
+
+            // A phone has neither keyboard nor mouse: the stick and the action buttons are the only way
+            // to move and fight, so they cannot be a theme choice on Android. The Classic bottom bar
+            // stays theme-specific; everything else in that tree belongs to whichever HUD is active.
+            bool touchControls = classic || OperatingSystem.IsAndroid();
             bool enteringTheme = !_uiThemeVisibilityInitialized || _lastAppliedUiTheme != currentTheme;
             bool pauseMenuWasVisible = _pauseMenu?.Visible == true;
 
@@ -1363,14 +1368,14 @@ namespace Client.Main.Scenes
             }
             if (_classicTouchActions != null)
             {
-                _classicTouchActions.Visible = classic;
-                _classicTouchActions.Interactive = classic;
-                _classicTouchActions.MasterAlpha = classic ? 1f : 0f;
+                _classicTouchActions.Visible = touchControls;
+                _classicTouchActions.Interactive = touchControls;
+                _classicTouchActions.MasterAlpha = touchControls ? 1f : 0f;
             }
             if (_classicJoystick != null)
             {
-                _classicJoystick.Visible = classic;
-                _classicJoystick.Interactive = classic;
+                _classicJoystick.Visible = touchControls;
+                _classicJoystick.Interactive = touchControls;
             }
             if (_classicTouchMenu != null)
             {
@@ -1418,6 +1423,16 @@ namespace Client.Main.Scenes
                 _equipmentDurabilityHud?.BringToFront();
                 _chatLog?.BringToFront();
                 _chatInput?.BringToFront();
+            }
+            else if (touchControls)
+            {
+                // Modern HUD plus the touch layer: only the stick and the action buttons are hoisted,
+                // and their textures are loaded here because the Classic branch that used to do it
+                // never runs in this configuration.
+                if (Status == GameControlStatus.Ready)
+                    _ = EnsureClassicAssetsAsync();
+                _classicTouchActions?.BringToFront();
+                _classicJoystick?.BringToFront();
             }
 
             // The theme option lives inside the pause menu. Reordering the replacement HUD

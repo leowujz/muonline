@@ -324,6 +324,46 @@ namespace Client.Main.Networking
             _settings.ConnectServerPort = port;
         }
 
+        /// <summary>
+        /// OpenMU advertises the address its game server is bound to. Behind a LAN or EasyTier link that
+        /// is frequently a loopback address, which is only reachable on the server machine itself. In
+        /// that case the connect-server address the client already proved it can reach is the right
+        /// one to dial.
+        /// </summary>
+        public string NormalizeGameServerHost(string reportedHost)
+        {
+            if (string.IsNullOrWhiteSpace(reportedHost))
+            {
+                return reportedHost;
+            }
+
+            if (IsLoopbackHost(reportedHost) && !IsLoopbackHost(_settings.ConnectServerHost))
+            {
+                _logger.LogInformation(
+                    "Game server reported {Reported}; using reachable connect server host {Host}.",
+                    reportedHost,
+                    _settings.ConnectServerHost);
+                return _settings.ConnectServerHost;
+            }
+
+            return reportedHost;
+        }
+
+        private static bool IsLoopbackHost(string host)
+        {
+            if (string.IsNullOrWhiteSpace(host))
+            {
+                return true;
+            }
+
+            string normalized = host.Trim().Trim('[', ']');
+            return normalized.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                   || normalized == "0.0.0.0"
+                   || normalized == "::1"
+                   || normalized == "::"
+                   || normalized.StartsWith("127.", StringComparison.Ordinal);
+        }
+
         public async Task RequestServerListAsync()
         {
             if (_currentState != ClientConnectionState.ConnectedToConnectServer && _currentState != ClientConnectionState.ReceivedServerList)

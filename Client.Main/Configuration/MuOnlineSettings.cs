@@ -147,6 +147,13 @@ namespace Client.Main.Configuration
         public string ConnectServerHost { get; set; } = "127.0.0.1";
         public int ConnectServerPort { get; set; } = 44405;
 
+        /// <summary>
+        /// Optional Data.zip source used when the local Data folder is empty. When unset the client
+        /// derives "http://{ConnectServerHost}/Data.zip", so a LAN or EasyTier host serves both the
+        /// game data and the login protocol without a second address to maintain.
+        /// </summary>
+        public string DataUrl { get; set; } = string.Empty;
+
         // Client/Protocol Settings
         public string ProtocolVersion { get; set; } = nameof(TargetProtocolVersion.Season6); // Use nameof for safety
         public string ClientVersion { get; set; } = "2.04d"; // Matches SourceMain5.2 default

@@ -51,7 +51,10 @@ namespace Client.Main.Scenes
 
             string defaultHost = MuGame.AppSettings?.ConnectServerHost ?? "127.0.0.1";
             int defaultPort = MuGame.AppSettings?.ConnectServerPort ?? 44405;
-            _dialog.SetValues(defaultHost, defaultPort.ToString());
+            string defaultDataUrl = string.IsNullOrWhiteSpace(MuGame.AppSettings?.DataUrl)
+                ? Constants.DeriveDataPathUrl(defaultHost)
+                : MuGame.AppSettings.DataUrl.Trim();
+            _dialog.SetValues(defaultHost, defaultPort.ToString(), defaultDataUrl);
 
             progressCallback?.Invoke("UI ready", 1f);
             await base.Load();
@@ -99,11 +102,21 @@ namespace Client.Main.Scenes
             if (_submitted) return; // prevent double-submit
             _submitted = true;
 
-            _logger?.LogInformation("ServerConfigScene: host={Host}, port={Port}", host, port);
+            _logger?.LogInformation("ServerConfigScene: host={Host}, port={Port}, data={DataUrl}", host, port, _dialog.DataUrl);
+
+            // The bundle address the user sees is prefilled with the value derived from the host. Only a
+            // real deviation is stored, so changing the host later keeps the bundle source in sync.
+            string dataUrl = _dialog.DataUrl?.Trim() ?? string.Empty;
+            string derivedDataUrl = Constants.DeriveDataPathUrl(host);
+            string dataUrlOverride = string.Equals(dataUrl, derivedDataUrl, StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : dataUrl;
 
             MuGame.AppSettings.ConnectServerHost = host;
             MuGame.AppSettings.ConnectServerPort = port;
-            MuGame.PersistConnectSettings(host, port);
+            MuGame.AppSettings.DataUrl = dataUrlOverride;
+            MuGame.ApplyDataUrl(MuGame.AppSettings, _logger);
+            MuGame.PersistConnectSettings(host, port, dataUrlOverride);
 
             var network = MuGame.Network;
             if (network != null)
@@ -118,7 +131,11 @@ namespace Client.Main.Scenes
                 });
             }
 
-            MuGame.Instance.ChangeScene(new LoginScene());
+            // Continue where the client actually is: an extracted data folder means only the login is
+            // left, otherwise the bundle has to come from the address just entered.
+            MuGame.Instance.ChangeScene(LoadScene.HasLocalData
+                ? (BaseScene)new LoginScene()
+                : new LoadScene());
         }
 
         public override void Dispose()
@@ -212,6 +229,8 @@ namespace Client.Main.Scenes
         private readonly TextFieldControl _hostInput;
         private readonly LabelControl _portLabel;
         private readonly TextFieldControl _portInput;
+        private readonly LabelControl _dataUrlLabel;
+        private readonly TextFieldControl _dataUrlInput;
         private readonly LabelControl _errorLabel;
         private readonly OkButton _okButton;
         private readonly ButtonControl _classicOkButton;
@@ -228,11 +247,17 @@ namespace Client.Main.Scenes
             set => _portInput.Value = value ?? string.Empty;
         }
 
+        public string DataUrl
+        {
+            get => _dataUrlInput.Value;
+            set => _dataUrlInput.Value = value ?? string.Empty;
+        }
+
         public event EventHandler SubmitRequested;
 
         public ServerConfigDialog()
         {
-            ControlSize = new Point(400, 220);
+            ControlSize = new Point(400, 248);
             Align = ControlAlign.HorizontalCenter | ControlAlign.VerticalCenter;
 
             Controls.Add(_titleLabel = new LabelControl
@@ -298,11 +323,33 @@ namespace Client.Main.Scenes
 
             Controls.Add(_portInput);
 
+            Controls.Add(_dataUrlLabel = new LabelControl
+            {
+                Text = "Data URL",
+                X = 26,
+                Y = 144,
+                AutoViewSize = false,
+                ViewSize = new Point(70, 20),
+                TextAlign = HorizontalAlign.Right,
+                FontSize = 12f,
+                TextColor = ModernHudTheme.TextGray
+            });
+
+            _dataUrlInput = TextFieldControl.Create();
+            _dataUrlInput.X = 110;
+            _dataUrlInput.Y = 140;
+            _dataUrlInput.Skin = TextFieldSkin.NineSlice;
+            _dataUrlInput.ControlSize = new Point(240, 30);
+            _dataUrlInput.FontSize = 11f;
+            _dataUrlInput.Interactive = true;
+
+            Controls.Add(_dataUrlInput);
+
             _errorLabel = new LabelControl
             {
                 Text = string.Empty,
                 X = 26,
-                Y = 140,
+                Y = 176,
                 AutoViewSize = false,
                 ViewSize = new Point(ControlSize.X - 60, 20),
                 FontSize = 11f,
@@ -314,7 +361,7 @@ namespace Client.Main.Scenes
             _okButton = new OkButton
             {
                 Align = ControlAlign.HorizontalCenter,
-                Y = 170
+                Y = 204
             };
             _okButton.Click += (_, _) => SubmitRequested?.Invoke(this, EventArgs.Empty);
             Controls.Add(_okButton);
@@ -339,9 +386,11 @@ namespace Client.Main.Scenes
 
             _hostInput.Click += (_, _) => FocusHost();
             _portInput.Click += (_, _) => FocusPort();
+            _dataUrlInput.Click += (_, _) => FocusDataUrl();
 
             _hostInput.EnterKeyPressed += (_, _) => FocusPort();
-            _portInput.EnterKeyPressed += (_, _) => SubmitRequested?.Invoke(this, EventArgs.Empty);
+            _portInput.EnterKeyPressed += (_, _) => FocusDataUrl();
+            _dataUrlInput.EnterKeyPressed += (_, _) => SubmitRequested?.Invoke(this, EventArgs.Empty);
 
             ApplyThemeLayout();
         }
@@ -355,7 +404,7 @@ namespace Client.Main.Scenes
         private void ApplyThemeLayout()
         {
             bool classic = UiThemeManager.CurrentId == UiThemeId.Classic;
-            ControlSize = classic ? new Point(420, 260) : new Point(400, 220);
+            ControlSize = classic ? new Point(420, 300) : new Point(400, 248);
             ViewSize = ControlSize;
 
             _titleLabel.TextColor = classic ? ModernHudTheme.TextWhite : new Color(241, 188, 37);
@@ -381,22 +430,31 @@ namespace Client.Main.Scenes
                 _portInput.X = 120;
                 _portInput.Y = 120;
                 _portInput.ViewSize = new Point(150, 32);
+                _dataUrlLabel.X = 30;
+                _dataUrlLabel.Y = 170;
+                _dataUrlInput.X = 120;
+                _dataUrlInput.Y = 164;
+                _dataUrlInput.ViewSize = new Point(270, 32);
                 _hostInput.Skin = TextFieldSkin.Flat;
                 _portInput.Skin = TextFieldSkin.Flat;
+                _dataUrlInput.Skin = TextFieldSkin.Flat;
                 _hostInput.BackgroundColor = ModernHudTheme.BgDarkest;
                 _portInput.BackgroundColor = ModernHudTheme.BgDarkest;
+                _dataUrlInput.BackgroundColor = ModernHudTheme.BgDarkest;
                 _hostInput.BorderColor = ModernHudTheme.BorderInner;
                 _portInput.BorderColor = ModernHudTheme.BorderInner;
+                _dataUrlInput.BorderColor = ModernHudTheme.BorderInner;
                 _hostInput.TextColor = ModernHudTheme.TextWhite;
                 _portInput.TextColor = ModernHudTheme.TextWhite;
+                _dataUrlInput.TextColor = ModernHudTheme.TextWhite;
 
                 _errorLabel.X = 30;
-                _errorLabel.Y = 164;
+                _errorLabel.Y = 208;
                 _errorLabel.ViewSize = new Point(ControlSize.X - 60, 20);
                 _okButton.Visible = false;
                 _classicOkButton.Visible = true;
                 _classicOkButton.X = 135;
-                _classicOkButton.Y = 204;
+                _classicOkButton.Y = 244;
                 _classicOkButton.ViewSize = new Point(150, 36);
                 _classicOkButton.BackgroundColor = ModernHudTheme.Success;
                 _classicOkButton.HoverBackgroundColor = Color.Lerp(ModernHudTheme.Success, Color.White, 0.15f);
@@ -422,21 +480,32 @@ namespace Client.Main.Scenes
                 _portInput.ControlSize = new Point(120, 30);
                 _hostInput.Skin = TextFieldSkin.NineSlice;
                 _portInput.Skin = TextFieldSkin.NineSlice;
+                _dataUrlLabel.X = 26;
+                _dataUrlLabel.Y = 144;
+                _dataUrlInput.X = 110;
+                _dataUrlInput.Y = 140;
+                _dataUrlInput.ControlSize = new Point(240, 30);
+                _dataUrlInput.Skin = TextFieldSkin.NineSlice;
                 _hostInput.TextColor = Color.White;
                 _portInput.TextColor = Color.White;
+                _dataUrlInput.TextColor = Color.White;
                 _errorLabel.X = 26;
-                _errorLabel.Y = 140;
+                _errorLabel.Y = 176;
                 _errorLabel.ViewSize = new Point(ControlSize.X - 60, 20);
                 _okButton.Visible = true;
-                _okButton.Y = 170;
+                _okButton.Y = 204;
                 _classicOkButton.Visible = false;
             }
         }
 
-        public void SetValues(string host, string port)
+        public void SetValues(string host, string port, string dataUrl = null)
         {
             Host = host;
             PortText = port;
+            if (dataUrl != null)
+            {
+                DataUrl = dataUrl;
+            }
         }
 
         public void SetError(string message)
@@ -458,6 +527,13 @@ namespace Client.Main.Scenes
         {
             Scene?.FocusControlIfInteractive(_portInput);
             _portInput.OnFocus();
+            _hostInput.OnBlur();
+        }
+
+        public void FocusDataUrl()
+        {
+            Scene?.FocusControlIfInteractive(_dataUrlInput);
+            _dataUrlInput.OnFocus();
             _hostInput.OnBlur();
         }
     }

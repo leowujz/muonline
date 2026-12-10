@@ -285,9 +285,35 @@ namespace Client.Main
 
         // Paths
         public static string DataPath;
-        public static string DataPathUrl = "http://192.168.55.220/Data.zip";
+
+        /// <summary>
+        /// Data.zip source resolved at startup from MuOnlineSettings.DataUrl, falling back to
+        /// "http://{ConnectServerHost}/Data.zip". Empty when no host is configured yet.
+        /// </summary>
+        public static string DataPathUrl = string.Empty;
+
         public static string DefaultDataPathUrl = "https://full-wkr.mu.webzen.co.kr/muweb/full/MU_Red_1_20_61_Full.zip";
         public static string SETTINGS_PATH = "appsettings.json";
+
+        /// <summary>
+        /// Data bundle address that mirrors the connect-server host, so one LAN / EasyTier address
+        /// covers both the download and the login protocol. Returns an empty string when the host is
+        /// blank or already a full URL.
+        /// </summary>
+        public static string DeriveDataPathUrl(string connectServerHost)
+        {
+            if (string.IsNullOrWhiteSpace(connectServerHost))
+                return string.Empty;
+
+            string host = connectServerHost.Trim();
+            if (host.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                host.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return host;
+            }
+
+            return $"http://{host}/Data.zip";
+        }
 
         public static float FOV_SCALE = 1f;
 

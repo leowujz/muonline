@@ -77,7 +77,7 @@ namespace Client.Main.Networking.PacketHandling.Handlers
             try
             {
                 var info = new ConnectionInfo(packet);
-                string ip = info.IpAddress;
+                string ip = _networkManager.NormalizeGameServerHost(info.IpAddress);
                 ushort port = info.Port;
                 _logger.LogInformation("Game server address: {IP}:{Port}", ip, port);
                 _networkManager.SwitchToGameServer(ip, port);

@@ -196,11 +196,18 @@ public static class RenderPassProfiler
     /// frame rate is lower; compare passes with each other, not with an unsynchronized run.
     /// </summary>
     public static readonly bool GpuSync = Environment.GetEnvironmentVariable("MU_GPU_SYNC") == "1";
+#if !ANDROID && !IOS
     private static Microsoft.Xna.Framework.Graphics.OcclusionQuery _gpuFence;
+#endif
     public static double GpuFenceTimeoutCount;
 
     public static void WaitForGpu()
     {
+#if ANDROID || IOS
+        // MonoGame's mobile targets ship no OcclusionQuery, so there is no fence to wait on. The
+        // diagnostic keeps its API surface and simply does nothing instead of failing to compile.
+        return;
+#else
         var device = Client.Main.Controllers.GraphicsManager.Instance?.GraphicsDevice;
         if (device == null)
             return;
@@ -217,6 +224,7 @@ public static class RenderPassProfiler
                 return;
             }
         }
+#endif
     }
 
     public static PassToken Start()

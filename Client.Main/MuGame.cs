@@ -563,6 +563,14 @@ namespace Client.Main
             UiThemeManager.Initialize(AppSettings.Ui.Theme, bootLogger);
             AppSettings.Ui.Theme = UiThemeManager.CurrentId.ToString();
 
+            ApplyDataUrl(AppSettings, bootLogger);
+
+            // Android never has a pre-seeded Data folder, and the machine serving Data.zip is the same
+            // LAN / EasyTier host that runs the connect server. Boot into the connection screen so the
+            // address is entered on the device instead of trying the public fallback CDN first.
+            if (OperatingSystem.IsAndroid() && Constants.ENTRY_SCENE == typeof(LoadScene))
+                Constants.ENTRY_SCENE = typeof(ServerConfigScene);
+
             // --- Initialize Network Manager ---
             // Needs CharacterState and ScopeManager - create basic instances for now
             // You'll likely manage these more centrally later
@@ -827,8 +835,12 @@ namespace Client.Main
             // We do this *after* GraphicsManager is init because some UI might depend on it
             if (Network != null) // Ensure network was initialized
             {
-                // Start connection without blocking LoadContent
-                _ = Network.ConnectToConnectServerAsync();
+                // The connection screen collects the host first; connecting here would dial a stale
+                // address from the last run and just log a failure.
+                if (Constants.ENTRY_SCENE == typeof(ServerConfigScene))
+                    _logger?.LogInformation("Skipping initial connect: host is collected in ServerConfigScene first.");
+                else
+                    _ = Network.ConnectToConnectServerAsync();
             }
             else
             {
@@ -2102,7 +2114,25 @@ namespace Client.Main
             }
         }
 
-        public static void PersistConnectSettings(string host, int port)
+        /// <summary>
+        /// Resolves the Data.zip source from settings and publishes it on <see cref="Constants.DataPathUrl"/>.
+        /// An explicit DataUrl wins; otherwise the connect-server host is reused, so a LAN or EasyTier
+        /// deployment only has to keep one address.
+        /// </summary>
+        public static void ApplyDataUrl(MuOnlineSettings settings, ILogger logger = null)
+        {
+            string configured = settings?.DataUrl?.Trim();
+            string resolved = string.IsNullOrEmpty(configured)
+                ? Constants.DeriveDataPathUrl(settings?.ConnectServerHost)
+                : configured;
+
+            Constants.DataPathUrl = resolved;
+            logger?.LogInformation(
+                "Data bundle source resolved to {Url}.",
+                string.IsNullOrEmpty(resolved) ? "(unset)" : resolved);
+        }
+
+        public static void PersistConnectSettings(string host, int port, string dataUrl = null)
         {
             if (string.IsNullOrWhiteSpace(host) || port <= 0 || port > 65535)
             {
@@ -2123,6 +2153,10 @@ namespace Client.Main
 
                 muSettings["ConnectServerHost"] = host;
                 muSettings["ConnectServerPort"] = port;
+
+                // An empty override is meaningful: it means "derive the bundle address from the host".
+                if (dataUrl != null)
+                    muSettings["DataUrl"] = dataUrl.Trim();
 
                 var options = new JsonSerializerOptions { WriteIndented = true };
                 File.WriteAllText(LocalSettingsPath, root.ToJsonString(options));
