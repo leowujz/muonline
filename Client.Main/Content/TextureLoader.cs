@@ -63,6 +63,7 @@ namespace Client.Main.Content
 
         // Cache: Key -> Resolved Full Path (or empty if not found)
         private readonly ConcurrentDictionary<string, string> _pathResolutionCache = new();
+        private readonly ConcurrentDictionary<string, byte> _missingAssetLogged = new();
 
         private readonly CancellationTokenSource _cleanupCts = new();
         private readonly SemaphoreSlim _decodeGate = new(Math.Clamp(Environment.ProcessorCount / 2, 1, 4));
@@ -236,7 +237,13 @@ namespace Client.Main.Content
                     string resourcePath = Path.ChangeExtension(path, reader.GetType().Name.Replace("Reader", ""));
                     if (!_bundledUiResources.Value.TryGetValue(NormalizePathKey(path), out string resourceName) &&
                         !_bundledUiResources.Value.TryGetValue(NormalizePathKey(resourcePath), out resourceName))
+                    {
+                        // A missing texture usually means the control draws nothing at all. Report it at
+                        // warning level (once per path) so a data-pack mismatch can be found from the
+                        // device log instead of by clicking through every screen.
+                        LogMissingAsset(path);
                         return null;
+                    }
 
                     using var stream = typeof(TextureLoader).Assembly.GetManifestResourceStream(resourceName);
                     data = await reader.Load(stream).ConfigureAwait(false);
@@ -392,6 +399,13 @@ namespace Client.Main.Content
             return string.IsNullOrWhiteSpace(path)
                 ? string.Empty
                 : path.Trim().Replace('\\', '/').ToLowerInvariant();
+        }
+
+        private void LogMissingAsset(string path)
+        {
+            if (!_missingAssetLogged.TryAdd(NormalizePathKey(path), 0))
+                return;
+            _logger?.LogWarning("[ASSET-MISS] {Path}", path);
         }
 
         private static TextureScript ParseScript(string fileName)
