@@ -233,14 +233,26 @@ namespace Client.Main.Controls.UI.Login
                 _passwordInput.ViewSize = new Point(176, 14);
                 _userInput.Skin = TextFieldSkin.NineSlice;
                 _passwordInput.Skin = TextFieldSkin.NineSlice;
+
+                // The original OkButton is a sprite sheet (Interface/message_ok_b_all.tga) which is
+                // missing from many retail data packs (they only ship the .OZT variant). When the
+                // texture cannot be resolved the button renders nothing at all, so the dialog shows
+                // no way to confirm the credentials. Use the texture-less, text-drawn buttons
+                // instead - they always render and are large enough for touch input.
+                _classicOkButton.X = 58;
+                _classicOkButton.Y = 156;
+                _classicOkButton.ViewSize = new Point(86, 34);
+                _classicCancelButton.X = 156;
+                _classicCancelButton.Y = 156;
+                _classicCancelButton.ViewSize = new Point(86, 34);
             }
 
-            _okButton.Visible = !classic;
-            _okButton.Interactive = !classic;
-            _classicOkButton.Visible = classic;
-            _classicOkButton.Interactive = classic;
-            _classicCancelButton.Visible = classic;
-            _classicCancelButton.Interactive = classic;
+            _okButton.Visible = false;
+            _okButton.Interactive = false;
+            _classicOkButton.Visible = true;
+            _classicOkButton.Interactive = true;
+            _classicCancelButton.Visible = true;
+            _classicCancelButton.Interactive = true;
             _line1.Visible = !classic;
             _line2.Visible = !classic;
             _line1.ViewSize = new Point(Math.Max(1, ControlSize.X - 20), 8);
