@@ -395,7 +395,20 @@ namespace Client.Main
             SHADOW_BIAS = 0.005f;
             SHADOW_NORMAL_BIAS = 0.008f;
 
-            DataPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data");
+            // On Android/iOS the base directory points inside the read-only app package, so the
+            // bundle could neither be written nor extracted there. Both platforms expose a writable
+            // per-app sandbox through SpecialFolder.Personal; use it and keep the desktop path as is.
+            if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
+            {
+                string sandbox = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
+                DataPath = string.IsNullOrWhiteSpace(sandbox)
+                    ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data")
+                    : Path.Combine(sandbox, "Data");
+            }
+            else
+            {
+                DataPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data");
+            }
         }
 
 #if DEBUG

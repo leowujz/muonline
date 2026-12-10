@@ -404,14 +404,40 @@ namespace Client.Main.Scenes
         private void ApplyThemeLayout()
         {
             bool classic = UiThemeManager.CurrentId == UiThemeId.Classic;
+
+            // This screen is the entry point on Android, i.e. it runs before the data bundle exists.
+            // Every skinned control here (OkButton's .tga, the nine-slice field skin, the separator)
+            // is loaded from that bundle, so without it the confirm button draws nothing at all and
+            // there is no way to leave the screen. Fall back to procedurally drawn widgets until the
+            // assets are on disk, whichever theme is active.
+            bool hasAssets = LoadScene.HasLocalData;
+            bool plain = classic || !hasAssets;
+
             ControlSize = classic ? new Point(420, 300) : new Point(400, 248);
             ViewSize = ControlSize;
 
             _titleLabel.TextColor = classic ? ModernHudTheme.TextWhite : new Color(241, 188, 37);
             _hostLabel.TextColor = classic ? ModernHudTheme.TextWhite : Color.LightGray;
             _portLabel.TextColor = classic ? ModernHudTheme.TextWhite : Color.LightGray;
+            _dataUrlLabel.TextColor = classic ? ModernHudTheme.TextWhite : Color.LightGray;
             _errorLabel.TextColor = classic ? ModernHudTheme.Danger : Color.OrangeRed;
-            _separator.Visible = !classic;
+            _separator.Visible = !plain;
+
+            if (!hasAssets)
+            {
+                _hostInput.Skin = TextFieldSkin.Flat;
+                _portInput.Skin = TextFieldSkin.Flat;
+                _dataUrlInput.Skin = TextFieldSkin.Flat;
+                _hostInput.BackgroundColor = ModernHudTheme.BgDarkest;
+                _portInput.BackgroundColor = ModernHudTheme.BgDarkest;
+                _dataUrlInput.BackgroundColor = ModernHudTheme.BgDarkest;
+                _hostInput.BorderColor = ModernHudTheme.BorderInner;
+                _portInput.BorderColor = ModernHudTheme.BorderInner;
+                _dataUrlInput.BorderColor = ModernHudTheme.BorderInner;
+                _hostInput.TextColor = ModernHudTheme.TextWhite;
+                _portInput.TextColor = ModernHudTheme.TextWhite;
+                _dataUrlInput.TextColor = ModernHudTheme.TextWhite;
+            }
 
             if (classic)
             {
@@ -492,9 +518,18 @@ namespace Client.Main.Scenes
                 _errorLabel.X = 26;
                 _errorLabel.Y = 176;
                 _errorLabel.ViewSize = new Point(ControlSize.X - 60, 20);
-                _okButton.Visible = true;
+
+                // OkButton is a sprite sliced out of the game bundle; use the drawn button until the
+                // bundle is present, otherwise the only way forward is an invisible hit target.
+                _okButton.Visible = hasAssets;
                 _okButton.Y = 204;
-                _classicOkButton.Visible = false;
+                _classicOkButton.Visible = !hasAssets;
+                if (!hasAssets)
+                {
+                    _classicOkButton.X = (ControlSize.X - 160) / 2;
+                    _classicOkButton.Y = 202;
+                    _classicOkButton.ViewSize = new Point(160, 38);
+                }
             }
         }
 
